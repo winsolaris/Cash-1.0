@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Кешбэк и накопительные</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:900px;margin:0 auto;padding:12px;background:#f5f6f8;color:#222}
+h1{font-size:20px}h2{font-size:17px;margin-top:0}
+.card{background:#fff;border-radius:10px;padding:14px;margin:12px 0;box-shadow:0 1px 3px #0002}
+input,select,button{font-size:15px;padding:7px;margin:3px;border:1px solid #ccc;border-radius:6px}
+button{background:#2a6df4;color:#fff;border:0;cursor:pointer}button.g{background:#888}button.r{background:#d33;padding:3px 8px}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid #eee;text-align:left}
+.best{font-weight:700;color:#0a8a3a}.tabs button{background:#ddd;color:#222}.tabs button.on{background:#2a6df4;color:#fff}
+.sub{color:#777;font-size:13px}
+</style></head><body>
+<h1>💳 Кешбэк и накопительные счета</h1>
+<div class="tabs"><button id="t1" onclick="tab(1)">Где платить</button><button id="t2" onclick="tab(2)">Накопительные</button><button id="t3" onclick="tab(3)">Ввод кешбэка</button><button id="t4" onclick="tab(4)">Данные</button></div>
+<div>Месяц: <input type="month" id="month" onchange="render()"></div>
+
+<div id="p1" class="card"><h2>Лучшая карта по категории</h2>
+<input id="search" placeholder="Поиск: аптека, супермаркет, Lidl…" oninput="render()">
+<div id="best"></div></div>
+
+<div id="p2" class="card"><h2>Накопительные счета (по ставке)</h2>
+<div>
+<input id="sb" placeholder="Банк"><input id="sr" type="number" step="0.01" placeholder="Ставка, %" style="width:110px">
+<input id="sn" placeholder="Условия (необяз.)"><button onclick="addSav()">Добавить / обновить</button></div>
+<div id="sav"></div></div>
+
+<div id="p3" class="card"><h2>Кешбэк за выбранный месяц</h2>
+<div>
+<input id="cb" list="banks" placeholder="Банк/карта"><datalist id="banks"></datalist>
+<input id="cc" placeholder="Категория или партнёр"><input id="cr" type="number" step="0.1" placeholder="%" style="width:80px">
+<input id="cl" placeholder="Лимит (необяз.)" style="width:130px"><button onclick="addCb()">Добавить</button></div>
+<p class="sub">Подсказка: можно вставить сразу несколько строк вида «Аптеки 5» (одна категория на строку) для выбранного банка:</p>
+<textarea id="bulk" rows="4" style="width:100%" placeholder="Аптеки 5&#10;Супермаркеты 7&#10;Lidl 10"></textarea>
+<button onclick="bulkAdd()">Добавить списком</button>
+<div id="list"></div></div>
+
+<div id="p4" class="card"><h2>Данные</h2>
+<button onclick="exp()">Скачать копию (JSON)</button>
+<input type="file" id="imp" accept=".json" onchange="imp(event)">
+<button class="g" onclick="copyPrev()">Скопировать категории прошлого месяца в текущий</button>
+<p class="sub">Всё хранится только в браузере этого устройства. Делайте копию раз в месяц.</p></div>
+
+<script>
+let D=JSON.parse(localStorage.getItem('cbdata')||'{"cb":[],"sav":[]}');
+const $=id=>document.getElementById(id);
+const save=()=>localStorage.setItem('cbdata',JSON.stringify(D));
+$('month').value=new Date().toISOString().slice(0,7);
+function tab(n){for(let i=1;i<=4;i++){$('p'+i).style.display=(n==i)?'':'none';$('t'+i).className=(n==i)?'on':''}}
+const norm=s=>s.trim().toLowerCase();
+function addCb(){const b=$('cb').value.trim(),c=$('cc').value.trim(),r=parseFloat($('cr').value);
+ if(!b||!c||isNaN(r))return alert('Заполните банк, категорию и %');
+ D.cb.push({m:$('month').value,b,c,r,l:$('cl').value.trim()});save();$('cc').value='';$('cr').value='';$('cl').value='';render()}
+function bulkAdd(){const b=$('cb').value.trim();if(!b)return alert('Укажите банк/карту');
+ $('bulk').value.split('\n').forEach(line=>{const m=line.trim().match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*%?$/);
+  if(m)D.cb.push({m:$('month').value,b,c:m[1].trim(),r:parseFloat(m[2].replace(',','.')),l:''})});
+ $('bulk').value='';save();render()}
+function delCb(i){D.cb.splice(i,1);save();render()}
+function addSav(){const b=$('sb').value.trim(),r=parseFloat($('sr').value);if(!b||isNaN(r))return;
+ D.sav=D.sav.filter(x=>norm(x.b)!=norm(b));D.sav.push({b,r,n:$('sn').value.trim(),d:new Date().toISOString().slice(0,10)});save();render()}
+function delSav(b){D.sav=D.sav.filter(x=>x.b!=b);save();render()}
+function copyPrev(){const m=$('month').value;const [y,mm]=m.split('-').map(Number);const pd=new Date(y,mm-2,1);
+ const pm=pd.getFullYear()+'-'+String(pd.getMonth()+1).padStart(2,'0');
+ const prev=D.cb.filter(x=>x.m==pm);prev.forEach(x=>D.cb.push({...x,m}));save();render();alert('Скопировано: '+prev.length)}
+function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));a.download='cashback-backup.json';a.click()}
+function imp(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{D=JSON.parse(r.result);save();render()};r.readAsText(f)}
+function render(){
+ const m=$('month').value,items=D.cb.map((x,i)=>({...x,i})).filter(x=>x.m==m);
+ $('banks').innerHTML=[...new Set(D.cb.map(x=>x.b))].map(b=>`<option value="${b}">`).join('');
+ const q=norm($('search').value||'');const groups={};
+ items.filter(x=>!q||norm(x.c).includes(q)).forEach(x=>{(groups[x.c]=groups[x.c]||[]).push(x)});
+ const cats=Object.keys(groups).sort((a,b)=>a.localeCompare(b));
+ $('best').innerHTML=cats.length?'<table><tr><th>Категория</th><th>Лучшая</th><th>Остальные</th></tr>'+cats.map(c=>{
+  const g=groups[c].sort((a,b)=>b.r-a.r);
+  return `<tr><td>${c}</td><td class="best">${g[0].b} — ${g[0].r}%${g[0].l?' <span class=sub>(лимит '+g[0].l+')</span>':''}</td><td class="sub">${g.slice(1).map(x=>x.b+' '+x.r+'%').join(', ')}</td></tr>`}).join('')+'</table>':'<p class="sub">Нет данных за этот месяц. Добавьте во вкладке «Ввод кешбэка».</p>';
+ const s=[...D.sav].sort((a,b)=>b.r-a.r);
+ $('sav').innerHTML=s.length?'<table><tr><th>Банк</th><th>Ставка</th><th>Условия</th><th>Обновлено</th><th></th></tr>'+s.map((x,k)=>`<tr><td>${x.b}</td><td class="${k==0?'best':''}">${x.r}%</td><td class="sub">${x.n||''}</td><td class="sub">${x.d}</td><td><button class="r" onclick="delSav('${x.b.replace(/'/g,"\\'")}')">×</button></td></tr>`).join('')+'</table>':'';
+ $('list').innerHTML=items.length?'<table>'+items.sort((a,b)=>a.b.localeCompare(b.b)).map(x=>`<tr><td>${x.b}</td><td>${x.c}</td><td>${x.r}%</td><td class="sub">${x.l}</td><td><button class="r" onclick="delCb(${x.i})">×</button></td></tr>`).join('')+'</table>':''}
+tab(1);render();
+</script></body></html>
